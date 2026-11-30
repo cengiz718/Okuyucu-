@@ -7,6 +7,7 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.ExamEntity
 import com.example.data.local.ExamResultEntity
 import com.example.data.local.StudentEntity
+import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
@@ -23,7 +24,12 @@ import java.util.UUID
 
 class TestRepository(context: Context) {
     private val dbId = context.getString(R.string.firestore_database_id)
-    private val firestore = FirebaseFirestore.getInstance(dbId)
+    // Cloud sync is optional. Without google-services.json there is no default FirebaseApp;
+    // keep all core exam, student and result features available through the local Room database.
+    private val firestore: FirebaseFirestore? = runCatching {
+        if (FirebaseApp.getApps(context).isEmpty()) null else FirebaseFirestore.getInstance(dbId)
+    }.onFailure { Log.w("TestRepository", "Firebase unavailable; using local database only", it) }
+        .getOrNull()
     private val localDb = AppDatabase.getDatabase(context)
     private val examDao = localDb.examDao()
     private val studentDao = localDb.studentDao()
@@ -49,12 +55,12 @@ class TestRepository(context: Context) {
                 )
             }
         }
-        if (userId.isBlank() || userId == OFFLINE_USER_ID) {
+        if (firestore == null || userId.isBlank() || userId == OFFLINE_USER_ID) {
             return localFlow
         }
 
         val cloudFlow = callbackFlow {
-            val listener = firestore.collection("users")
+            val listener = firestore!!.collection("users")
                 .document(userId)
                 .collection("exams")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
@@ -100,7 +106,7 @@ class TestRepository(context: Context) {
             )
         )
 
-        if (userId.isNotBlank() && userId != OFFLINE_USER_ID) {
+        if (firestore != null && userId.isNotBlank() && userId != OFFLINE_USER_ID) {
             runCatching {
                 withTimeoutOrNull(4_000L) {
                     firestore.collection("users").document(userId)

@@ -1,0 +1,46 @@
+{
+  "entities": {
+    "Exam": {
+      "path": "users/{userId}/exams/{examId}",
+      "properties": {
+        "id": "string",
+        "userId": "string",
+        "title": "string",
+        "subject": "string",
+        "date": "string",
+        "totalQuestions": "number",
+        "answerKey": "string",
+        "createdAt": "timestamp"
+      }
+    },
+    "Student": {
+      "path": "users/{userId}/students/{studentId}",
+      "properties": {
+        "id": "string",
+        "userId": "string",
+        "name": "string",
+        "studentNumber": "string",
+        "className": "string",
+        "createdAt": "timestamp"
+      }
+    },
+    "ExamResult": {
+      "path": "users/{userId}/results/{resultId}",
+      "properties": {
+        "id": "string",
+        "userId": "string",
+        "examId": "string",
+        "examTitle": "string",
+        "studentId": "string",
+        "studentName": "string",
+        "studentNumber": "string",
+        "score": "number",
+        "correctCount": "number",
+        "incorrectCount": "number",
+        "emptyCount": "number",
+        "studentAnswers": "string",
+        "gradedAt": "timestamp"
+      }
+    }
+  }
+}

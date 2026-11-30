@@ -7,11 +7,11 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.R
 import com.example.data.OFFLINE_USER_ID
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.firebase.Firebase
 import com.google.firebase.auth.AuthCredential
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.NonCancellable
@@ -36,17 +36,16 @@ sealed interface AuthState {
 }
 
 class AuthViewModel : ViewModel() {
-    private val authInstance = Firebase.auth
+    // Firebase is optional: the app must still start and work offline when no
+    // google-services.json has been supplied by the project owner.
+    private val authInstance: FirebaseAuth? = runCatching { Firebase.auth }
+        .onFailure { Log.w(TAG, "Firebase is not configured; offline mode remains available", it) }
+        .getOrNull()
 
     private val _authState = MutableStateFlow<AuthState>(
-        run {
-            val currentUser = authInstance.currentUser
-            if (currentUser != null) {
-                AuthState.SignedIn(currentUser.uid, currentUser.email, currentUser.displayName, isOfflineMode = false)
-            } else {
-                AuthState.SignedOut
-            }
-        }
+        authInstance?.currentUser?.let { user ->
+            AuthState.SignedIn(user.uid, user.email, user.displayName, isOfflineMode = false)
+        } ?: AuthState.SignedOut
     )
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
@@ -66,9 +65,21 @@ class AuthViewModel : ViewModel() {
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val webClientId = context.getString(R.string.default_web_client_id)
-                val googleIdOption = GetSignInWithGoogleOption.Builder(webClientId)
-                    .build()
+                val firebaseAuth = authInstance
+                    ?: throw IllegalStateException("Google ile giriş için Firebase yapılandırması eksik. Çevrimdışı modu kullanabilirsiniz.")
+
+                // Resolve the generated resource dynamically. Referencing R.string.default_web_client_id
+                // directly breaks compilation when google-services.json is intentionally absent.
+                val webClientIdResource = context.resources.getIdentifier(
+                    "default_web_client_id",
+                    "string",
+                    context.packageName
+                )
+                if (webClientIdResource == 0) {
+                    throw IllegalStateException("Google ile giriş henüz yapılandırılmamış. Çevrimdışı modu kullanabilirsiniz.")
+                }
+                val webClientId = context.getString(webClientIdResource)
+                val googleIdOption = GetSignInWithGoogleOption.Builder(webClientId).build()
 
                 val request = GetCredentialRequest.Builder()
                     .addCredentialOption(googleIdOption)
@@ -77,13 +88,17 @@ class AuthViewModel : ViewModel() {
                 val credentialManager = CredentialManager.create(context)
                 val result = credentialManager.getCredential(context, request)
                 val credential = result.credential
-                val googleIdTokenCredential = com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
-                val firebaseCredential: AuthCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+                val googleIdTokenCredential =
+                    com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(credential.data)
+                val firebaseCredential: AuthCredential =
+                    GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
 
-                val authResult = authInstance.signInWithCredential(firebaseCredential).await()
+                val authResult = firebaseAuth.signInWithCredential(firebaseCredential).await()
                 val user = authResult.user
                 if (user != null) {
-                    _authState.value = AuthState.SignedIn(user.uid, user.email, user.displayName, isOfflineMode = false)
+                    _authState.value = AuthState.SignedIn(
+                        user.uid, user.email, user.displayName, isOfflineMode = false
+                    )
                 } else {
                     _authState.value = AuthState.Error("Giriş başarısız: kullanıcı bulunamadı.")
                 }
@@ -92,7 +107,8 @@ class AuthViewModel : ViewModel() {
             } catch (e: Exception) {
                 Log.e(TAG, "Google Sign-In failed", e)
                 _authState.value = AuthState.Error(
-                    e.localizedMessage ?: "Google ile giriş yapılamadı. İnternet yoksa çevrimdışı modu kullanabilirsiniz."
+                    e.localizedMessage
+                        ?: "Google ile giriş yapılamadı. İnternet yoksa çevrimdışı modu kullanabilirsiniz."
                 )
             } finally {
                 _isLoading.value = false
@@ -103,7 +119,7 @@ class AuthViewModel : ViewModel() {
     fun signOut() {
         viewModelScope.launch {
             withContext(NonCancellable) {
-                runCatching { authInstance.signOut() }
+                runCatching { authInstance?.signOut() }
                 _authState.value = AuthState.SignedOut
             }
         }

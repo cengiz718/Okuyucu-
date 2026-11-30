@@ -109,7 +109,7 @@ class TestRepository(context: Context) {
         if (firestore != null && userId.isNotBlank() && userId != OFFLINE_USER_ID) {
             runCatching {
                 withTimeoutOrNull(4_000L) {
-                    firestore.collection("users").document(userId)
+                    firestore!!.collection("users").document(userId)
                         .collection("exams").document(examId)
                         .set(resolvedExam)
                         .await()
@@ -124,10 +124,10 @@ class TestRepository(context: Context) {
 
     suspend fun deleteExam(userId: String, examId: String): Result<Unit> {
         examDao.deleteById(examId)
-        if (userId.isNotBlank() && userId != OFFLINE_USER_ID) {
+        if (firestore != null && userId.isNotBlank() && userId != OFFLINE_USER_ID) {
             runCatching {
                 withTimeoutOrNull(4_000L) {
-                    firestore.collection("users").document(userId)
+                    firestore!!.collection("users").document(userId)
                         .collection("exams").document(examId)
                         .delete()
                         .await()
@@ -152,12 +152,12 @@ class TestRepository(context: Context) {
                 )
             }
         }
-        if (userId.isBlank() || userId == OFFLINE_USER_ID) {
+        if (firestore == null || userId.isBlank() || userId == OFFLINE_USER_ID) {
             return localFlow
         }
 
         val cloudFlow = callbackFlow {
-            val listener = firestore.collection("users")
+            val listener = firestore!!.collection("users")
                 .document(userId)
                 .collection("students")
                 .orderBy("name")
@@ -196,10 +196,10 @@ class TestRepository(context: Context) {
             )
         )
 
-        if (userId.isNotBlank() && userId != OFFLINE_USER_ID) {
+        if (firestore != null && userId.isNotBlank() && userId != OFFLINE_USER_ID) {
             runCatching {
                 withTimeoutOrNull(4_000L) {
-                    firestore.collection("users").document(userId)
+                    firestore!!.collection("users").document(userId)
                         .collection("students").document(studentId)
                         .set(resolvedStudent)
                         .await()
@@ -230,10 +230,10 @@ class TestRepository(context: Context) {
                 )
             }
         )
-        if (userId.isNotBlank() && userId != OFFLINE_USER_ID) {
+        if (firestore != null && userId.isNotBlank() && userId != OFFLINE_USER_ID) {
             runCatching {
                 withTimeoutOrNull(8_000L) {
-                    val col = firestore.collection("users").document(userId).collection("students")
+                    val col = firestore!!.collection("users").document(userId).collection("students")
                     resolvedList.forEach { st ->
                         col.document(st.id).set(st).await()
                         studentDao.markSynced(st.id)
@@ -248,10 +248,10 @@ class TestRepository(context: Context) {
 
     suspend fun deleteStudent(userId: String, studentId: String): Result<Unit> {
         studentDao.deleteById(studentId)
-        if (userId.isNotBlank() && userId != OFFLINE_USER_ID) {
+        if (firestore != null && userId.isNotBlank() && userId != OFFLINE_USER_ID) {
             runCatching {
                 withTimeoutOrNull(4_000L) {
-                    firestore.collection("users").document(userId)
+                    firestore!!.collection("users").document(userId)
                         .collection("students").document(studentId)
                         .delete()
                         .await()
@@ -286,12 +286,12 @@ class TestRepository(context: Context) {
                 )
             }
         }
-        if (userId.isBlank() || userId == OFFLINE_USER_ID) {
+        if (firestore == null || userId.isBlank() || userId == OFFLINE_USER_ID) {
             return localFlow
         }
 
         val cloudFlow = callbackFlow {
-            val listener = firestore.collection("users")
+            val listener = firestore!!.collection("users")
                 .document(userId)
                 .collection("results")
                 .orderBy("gradedAt", Query.Direction.DESCENDING)
@@ -355,10 +355,10 @@ class TestRepository(context: Context) {
             )
         )
 
-        if (userId.isNotBlank() && userId != OFFLINE_USER_ID) {
+        if (firestore != null && userId.isNotBlank() && userId != OFFLINE_USER_ID) {
             runCatching {
                 withTimeoutOrNull(4_000L) {
-                    firestore.collection("users").document(userId)
+                    firestore!!.collection("users").document(userId)
                         .collection("results").document(docId)
                         .set(resolvedResult)
                         .await()
@@ -399,10 +399,10 @@ class TestRepository(context: Context) {
                 )
             )
         }
-        if (userId.isNotBlank() && userId != OFFLINE_USER_ID && updated.id.isNotBlank() && !updated.id.startsWith("local_")) {
+        if (firestore != null && userId.isNotBlank() && userId != OFFLINE_USER_ID && updated.id.isNotBlank() && !updated.id.startsWith("local_")) {
             runCatching {
                 withTimeoutOrNull(4_000L) {
-                    firestore.collection("users").document(userId)
+                    firestore!!.collection("users").document(userId)
                         .collection("results").document(updated.id)
                         .set(updated.copy(userId = userId))
                         .await()

@@ -72,12 +72,15 @@ jobs:
           fi
           test -s debug.keystore
 
-      - name: Generate missing Gradle wrapper
+      - name: Generate or repair Gradle wrapper
         run: |
-          if [ ! -f ./gradlew ]; then
+          if [ ! -f ./gradlew ] || [ ! -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             gradle wrapper --gradle-version 9.3.1 --distribution-type bin
           fi
           chmod +x ./gradlew
+          test -s ./gradlew
+          test -s ./gradle/wrapper/gradle-wrapper.jar
+          test -s ./gradle/wrapper/gradle-wrapper.properties
 
       - name: Build Debug APK
         run: |

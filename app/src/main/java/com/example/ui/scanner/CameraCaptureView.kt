@@ -263,10 +263,12 @@ fun CameraCaptureView(
         var lastAnalysisTime = 0L
         imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
             val now = System.currentTimeMillis()
-            if (now - lastAnalysisTime >= 260L) {
+            if (now - lastAnalysisTime >= 300L) {
                 lastAnalysisTime = now
-                val result = OmrPerspectiveProcessor.analyzeCameraFrame(imageProxy)
-                mainExecutor.execute {
+                val result = runCatching { OmrPerspectiveProcessor.analyzeCameraFrame(imageProxy) }
+                    .onFailure { error -> Log.w(TAG, "Live camera analysis failed; skipping frame", error) }
+                    .getOrNull()
+                if (result != null) mainExecutor.execute {
                     liveAnalysis = result
                     if (autoCaptureEnabled && !isCapturing && result.isAligned) {
                         alignedSteadySteps = (alignedSteadySteps + 1).coerceAtMost(3)
@@ -283,9 +285,9 @@ fun CameraCaptureView(
 
         onDispose {
             imageAnalysis.clearAnalyzer()
-            analysisExecutor.shutdown()
+            analysisExecutor.shutdownNow()
             runCatching {
-                ProcessCameraProvider.getInstance(context).get().unbindAll()
+                ProcessCameraProvider.getInstance(context).get(1, TimeUnit.SECONDS).unbindAll()
             }
         }
     }
@@ -308,17 +310,20 @@ fun CameraCaptureView(
         AndroidView(
             factory = { ctx ->
                 val previewView = PreviewView(ctx).apply {
+                    // COMPATIBLE avoids SurfaceView rendering problems seen on some
+                    // Android 14/15/16 devices and keeps the Compose overlay reliable.
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     scaleType = PreviewView.ScaleType.FILL_CENTER
                 }
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                 cameraProviderFuture.addListener({
-                    val cameraProvider = cameraProviderFuture.get()
-                    val preview = Preview.Builder().build().also {
+                    try {
+                        val cameraProvider = cameraProviderFuture.get()
+                        val preview = Preview.Builder().build().also {
                         it.surfaceProvider = previewView.surfaceProvider
                     }
                     val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
 
-                    try {
                         cameraProvider.unbindAll()
                         val boundCamera = cameraProvider.bindToLifecycle(
                             lifecycleOwner,
@@ -342,8 +347,8 @@ fun CameraCaptureView(
                             true
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "CameraX use case binding failed", e)
-                        captureError = "Kamera başlatılamadı: ${e.localizedMessage}"
+                        Log.e(TAG, "CameraX provider/binding failed", e)
+                        captureError = "Kamera başlatılamadı. Kamera başka bir uygulama tarafından kullanılıyor olabilir."
                     }
                 }, ContextCompat.getMainExecutor(ctx))
                 previewView
